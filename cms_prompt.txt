@@ -1,0 +1,303 @@
+Purpose:
+Create a database schema and backend API to serve as a CMS for the VoidX website. The schema should capture all content visible in the frontend (pages, hero sections, events, gallery, about content, tracks, booking/contact submissions, site-wide settings, navigation, SEO), plus admin users/roles and media/assets. Output should include a recommended Prisma schema (Postgres), relationships, sample records, sensible validation rules, and suggested REST endpoints for CRUD in the admin panel and read-only public endpoints.
+
+Constraints & environment:
+- Use PostgreSQL (DATABASE_URL) and Prisma as ORM.
+- Files/images stored in cloud storage (S3/Cloudinary) but include a local fallback option.
+- Authentication for admin should be JWT-based and include role-based access (admin, editor).
+- Support scheduling/publishing (draft vs published, publishDate) and soft deletes.
+- Include SEO fields for pages and content items.
+
+Detected frontend content (from supplied frontend code):
+- Home: hero (title, subtitle, background image), next event preview, latest tracks preview, about preview/quote
+- Events: upcoming/past events with title, date, time, city, venue, description, image, ticket link/status
+- Gallery: grid of images with captions/alt text and ordering, lightbox view
+- About: hero title, biography/description, portrait image, philosophy cards (title, body, icon), quotes
+- Contact: booking request form (name/organization, email, eventDate, message), contact emails, social links, booking info
+- Other: navigation, topbar/sidebar, global site settings, footer
+
+Suggested database models (conceptual):
+
+1) User (Admin)
+- id (Int, PK)
+- username (String, unique)
+- email (String, unique)
+- passwordHash (String)
+- role (Enum: ADMIN | EDITOR)
+- createdAt (DateTime)
+- updatedAt (DateTime)
+
+2) SiteSetting (singleton/global)
+- id
+- siteTitle
+- siteTagline
+- logoUrl
+- contactEmails (JSON array)
+- socialLinks (JSON object: instagram, facebook, youtube, soundcloud...)
+- primaryColor, theme (optional)
+- footerHtml or structured links
+- updatedAt
+
+3) NavigationItem
+- id
+- label
+- url (internal slug or external url)
+- order (Int)
+- parentId (nullable) -> self relation for nested menus
+- visible (Boolean)
+
+4) Page
+- id
+- slug (String, unique)
+- title
+- hero (JSON or separate Hero model) -> heroTitle, heroSubtitle, heroImageUrl
+- content (rich text / JSON blocks) - flexible array of blocks: {type: 'text'|'image'|'gallery'|'eventsList'|'tracksList'|'custom', data: {...}}
+- seo (JSON: metaTitle, metaDescription, ogImage, canonicalUrl)
+- status (Enum: DRAFT | PUBLISHED)
+- publishDate
+- order
+- createdBy -> User
+- createdAt, updatedAt
+
+5) Event
+- id
+- title
+- slug
+- description (rich text)
+- date (Date) -> event date
+- startTime, endTime (Time or DateTime)
+- city
+- venue
+- imageUrl (String)
+- ticketUrl (String)
+- capacity (Int, optional)
+- status (Enum: UPCOMING | PAST | CANCELLED)
+- isFeatured (Boolean)
+- published (Boolean)
+- createdBy, createdAt, updatedAt
+
+6) GalleryItem
+- id
+- title (optional)
+- caption (String)
+- altText (String)
+- imageUrl
+- width, height (optional)
+- order
+- createdAt
+- published
+
+7) Track (Latest tracks / Music)
+- id
+- title
+- slug
+- artist (String)
+- releaseDate
+- audioUrl (file or embed link)
+- coverImageUrl
+- duration (Int seconds)
+- tags (String[])
+- published
+- createdAt
+
+8) Quote or Testimonial
+- id
+- text
+- author
+- context (page or section)
+- order
+- published
+
+9) BookingRequest (Contact form submissions)
+- id
+- name
+- organization
+- email
+- eventDate (Date)
+- message (Text)
+- status (Enum: NEW | REVIEWED | RESPONDED | REJECTED)
+- assignedTo (User) optional
+- respondedAt, createdAt
+
+10) Asset (optional central file table)
+- id
+- url
+- filename
+- mimeType
+- size
+- uploadedBy (User)
+- meta (JSON)
+- createdAt
+
+11) SeoMeta (optional separate model if needed)
+- id
+- targetType (page|event|track|gallery)
+- targetId
+- metaTitle
+- metaDescription
+- ogImageUrl
+- canonicalUrl
+
+Relationships to model:
+- Page.createdBy -> User
+- Event.createdBy -> User
+- Event.galleryItems[] optional
+- GalleryItem.createdBy -> User
+- BookingRequest.assignedTo -> User
+
+Validation & constraints (summary):
+- Slugs unique and URL-safe (lowercase, hyphens)
+- Required fields: Event.title, Event.date, Event.city, Event.venue
+- BookingRequest.email validated as email, name required, eventDate required
+- Asset URLs should be absolute (https) or signed URLs returned by storage service
+- Soft delete using `deletedAt` timestamp for user-facing content (optional)
+
+Suggested Prisma schema snippet (Postgres) - concise example for a few models:
+
+model User {
+  id           Int      @id @default(autoincrement())
+  username     String   @unique
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(EDITOR)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  events       Event[]
+  pages        Page[]
+}
+
+enum Role { ADMIN EDITOR }
+
+model Event {
+  id         Int      @id @default(autoincrement())
+  title      String
+  slug       String   @unique
+  description String?
+  date       DateTime
+  startTime  DateTime?
+  endTime    DateTime?
+  city       String
+  venue      String
+  imageUrl   String?
+  ticketUrl  String?
+  capacity   Int?
+  status     EventStatus @default(UPCOMING)
+  isFeatured Boolean @default(false)
+  published  Boolean @default(false)
+  createdBy  User?    @relation(fields: [createdById], references: [id])
+  createdById Int?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+enum EventStatus { UPCOMING PAST CANCELLED }
+
+model GalleryItem {
+  id        Int      @id @default(autoincrement())
+  title     String?
+  caption   String?
+  altText   String?
+  imageUrl  String
+  order     Int      @default(0)
+  published Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model BookingRequest {
+  id        Int      @id @default(autoincrement())
+  name      String
+  organization String?
+  email     String
+  eventDate DateTime
+  message   String
+  status    RequestStatus @default(NEW)
+  assignedTo User? @relation(fields: [assignedToId], references: [id])
+  assignedToId Int?
+  createdAt DateTime @default(now())
+}
+
+enum RequestStatus { NEW REVIEWED RESPONDED REJECTED }
+
+// Add SiteSetting, Page, Asset etc. similarly.
+
+Suggested API endpoints (public + admin):
+
+Public endpoints (read-only):
+- GET /api/events?filter=upcoming&limit=10&page=1 — list events
+- GET /api/events/:slug — single event
+- GET /api/gallery?limit=24 — gallery images
+- GET /api/pages/:slug — page content (Home, About, etc.)
+- GET /api/tracks?limit=10 — latest tracks
+- POST /api/contact — create booking request
+
+Admin endpoints (protected, JWT + role check):
+- POST /admin/events — create event
+- PUT /admin/events/:id — update event
+- DELETE /admin/events/:id — soft delete
+- POST /admin/gallery — upload/create gallery item (returns Asset)
+- GET /admin/bookings — list booking requests & update statuses
+- POST /admin/pages — create/update pages and page blocks
+- POST /admin/login — returns JWT
+
+Security, auth and upload notes:
+- Passwords stored as bcrypt/argon2 hashes.
+- JWT_SECRET env var; tokens expire (e.g., 7 days) with refresh tokens if needed.
+- Upload flow: client uploads to backend -> backend signs upload or proxy to cloud storage (S3/Cloudinary) -> save Asset record with URL.
+- Restrict admin routes with role-based middleware.
+
+Admin UX & content editing structure suggestions:
+- Pages are made of ordered blocks: text, markdown, hero, gallery, eventList, trackList, image, quote, CTA — implement as JSON blocks to keep CMS flexible.
+- Inline image alt/caption fields for accessibility.
+- Preview and draft publishing workflow: editors can save drafts then publish, and scheduling for publishDate.
+- Reusable content components: Hero, Quote, Philosophy Card (title, icon, text) so the Page blocks can reference these reusable components by id.
+
+Sample records (JSON):
+- Event example:
+{
+  "title":"VOID RITUAL 023",
+  "slug":"void-ritual-023",
+  "date":"2025-12-15T00:00:00.000Z",
+  "startTime":"2025-12-15T23:00:00.000Z",
+  "endTime":"2025-12-16T06:00:00.000Z",
+  "city":"Casablanca",
+  "venue":"Warehouse X",
+  "description":"Descend into darkness. Experience hypnotic techno frequencies in an underground ritual.",
+  "imageUrl":"https://...",
+  "ticketUrl":"https://...",
+  "status":"UPCOMING",
+  "published": true
+}
+
+- GalleryItem example:
+{
+  "title":"Ritual 022 crowd",
+  "caption":"The congregation during VOID RITUAL 022",
+  "altText":"Crowd at Void Ritual",
+  "imageUrl":"https://...",
+  "order": 1,
+  "published": true
+}
+
+Environment variables to add/use:
+- DATABASE_URL (Postgres)
+- JWT_SECRET
+- STORAGE_PROVIDER (s3|cloudinary|local)
+- STORAGE_URL or S3_BUCKET, S3_REGION, S3_KEY, S3_SECRET
+- ADMIN_EMAIL (optional)
+
+Deliverables you should ask for from a schema generator or LLM (prompt expectations):
+1) A complete Prisma schema file (models, enums, relations) covering at minimum: User, SiteSetting, Page, Event, GalleryItem, BookingRequest, Asset.
+2) Example seed script with the sample records above for events, a few gallery images, and an admin user.
+3) A list of REST endpoints with expected request/response bodies and basic auth rules.
+4) A recommended migration plan (which tables to create first) and recommended indexes (slug, date for events, createdAt for ordering).
+5) A short README with env vars and local dev notes for uploads and running migrations.
+
+If you want, generate also:
+- A simple example Express/Koa/Fastify routes file implementing the public endpoints and admin endpoints (with JWT middleware) and an upload handler that returns an Asset record after uploading to the configured STORAGE_PROVIDER.
+
+Notes / assumptions I used from the frontend:
+- Images are referenced by absolute URLs in the components; a central Asset table helps with reusing images and adding alt/caption metadata.
+- The site uses pages with distinct slugs (home, about, gallery, events, contact).
+- Booking uses structured fields; storing submissions in DB is required for admin to view/manage.
+
+End of prompt.

@@ -1,0 +1,27 @@
+
+<body class="bg-[#0b0b0b] text-gray-100 font-inter min-h-screen flex">
+    <%- include('../layouts/sidebar.ejs') %>
+  <% const contents = [
+    { id: 1, page: "Home", section: "Hero", title: "Welcome to VoidX" },
+    { id: 2, page: "About", section: "Team", title: "Meet Our Team" },
+    { id: 3, page: "Contact", section: "Form", title: "Get in Touch" },
+    { id: 4, page: "Blog", section: "Latest Posts", title: "Recent Updates" },
+    { id: 5, page: "Services", section: "Offerings", title: "What We Do" }
+  ]; %>
+  <main class="flex-1 p-8">
+    <h2 class="text-3xl font-bold mb-8">Welcome <%= user.username %></h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+      <% contents.forEach(c => { %>
+        <div class="bg-black/60 border border-gray-800 p-6 rounded-lg">
+          <h3 class="font-bold text-xl mb-2"><%= c.page %> → <%= c.section %></h3>
+          <p class="text-gray-400 text-sm mb-4"><%= c.title || "No title" %></p>
+          <a href="/dashboard/edit/<%= c.id %>" class="bg-red-600 px-4 py-2 rounded text-sm">Edit</a>
+        </div>
+      <% }) %>
+      <form action="/dashboard/pages" method="POST" class="flex items-center justify-center bg-black/60 border border-gray-800 p-6 rounded-lg">
+        <input type="submit" value="+ Add New Page" class="w-full bg-green-600 px-4 py-2 rounded text-sm cursor-pointer" />
+      </form>
+    </div>
+  </main>
+</body>
+</html>

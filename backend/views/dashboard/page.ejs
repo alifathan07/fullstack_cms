@@ -1,0 +1,425 @@
+<%- include('../layouts/sidebar.ejs') %>
+<body class="bg-[#0b0b0b] text-gray-100 font-inter min-h-screen flex">
+<main class="flex-1 p-8">
+  <div class="flex items-center justify-between mb-8">
+    <h2 class="text-3xl font-bold">Editing: <%= page.title %></h2>
+    <form action="/dashboard/pages/<%= page.id %>/update" method="POST" class="flex items-center gap-2">
+      <input type="text" name="title" value="<%= page.title %>" class="p-2 rounded bg-black/50 text-white" />
+      <button type="submit" class="bg-blue-600 px-3 py-2 rounded">Save Title</button>
+    </form>
+  </div>
+
+  <!-- Sections for the current page -->
+  <div class="grid grid-cols-1 gap-6">
+    <% 
+    const pageType = page.title.toLowerCase();
+    const isEventsPage = pageType.includes('event');
+    const isGalleryPage = pageType.includes('gallery');
+    const isHomePage = pageType.includes('home');
+    const isMusicPage = pageType.includes('music');
+    const isAboutPage = pageType.includes('about');
+    %>
+
+    <% if (isEventsPage) { %>
+      <!-- Events Page Layout -->
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+        <% page.sections.forEach(section => { %>
+          <div class="bg-black/60 border border-gray-800 p-6 rounded-lg">
+            <div class="flex justify-between items-start mb-4">
+              <h3 class="font-bold text-xl">
+                <%= section.title || "Untitled Event" %>
+                <% if (section.isNew) { %>
+                  <span class="bg-green-600 text-xs px-2 py-1 rounded-full ml-2">New</span>
+                <% } %>
+              </h3>
+            </div>
+
+            <% if (section.image) { %>
+              <div class="mb-4 relative group">
+                <img src="<%= section.image %>" alt="<%= section.title %>" class="w-full h-48 object-cover rounded-lg" />
+                <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                  <button onclick="openImageModal(<%= section.id %>)" class="bg-blue-600 px-3 py-1 rounded-md text-sm">Change Image</button>
+                </div>
+              </div>
+            <% } %>
+
+            <div class="space-y-2 text-sm text-gray-300">
+              <p><i class="fas fa-calendar-alt mr-2"></i><%= section.date ? new Date(section.date).toLocaleDateString() : 'Date TBD' %></p>
+              <p><i class="fas fa-clock mr-2"></i><%= section.time || 'Time TBD' %></p>
+              <p><i class="fas fa-map-marker-alt mr-2"></i><%= section.location || 'Location TBD' %></p>
+            </div>
+
+            <p class="text-gray-400 text-sm my-4"><%= section.content || 'No description provided.' %></p>
+
+            <div class="flex items-center gap-2 mt-4">
+              <a href="/dashboard/sections/edit/<%= section.id %>" class="bg-red-600 px-4 py-2 rounded text-sm">Edit Event</a>
+              <form action="/dashboard/sections/<%= section.id %>/delete" method="POST" onsubmit="return confirm('Delete this event?');" class="inline">
+                <button type="submit" class="bg-gray-700 px-3 py-2 rounded text-sm">Delete</button>
+              </form>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+      
+      <!-- Add Event Button -->
+      <div class="flex justify-center mt-8">
+        <button id="openModal" class="bg-green-600 px-6 py-3 rounded-lg text-lg font-semibold">
+          <i class="fas fa-plus mr-2"></i>Add New Event
+        </button>
+      </div>
+
+    <% } else if (isGalleryPage) { %>
+      <!-- Gallery Page Layout -->
+      <div class="space-y-8">
+        <% page.sections.forEach(section => { %>
+          <div class="bg-black/60 border border-gray-800 p-6 rounded-lg">
+            <div class="flex justify-between items-center mb-6">
+              <h3 class="font-bold text-xl"><%= section.title || "Gallery Section" %></h3>
+              <div class="flex gap-2">
+                <button onclick="openImageModal(<%= section.id %>)" class="bg-blue-600 px-4 py-2 rounded text-sm">
+                  <i class="fas fa-plus mr-2"></i>Add Images
+                </button>
+                <a href="/dashboard/sections/edit/<%= section.id %>" class="bg-red-600 px-4 py-2 rounded text-sm">Manage Gallery</a>
+              </div>
+            </div>
+
+            <% if (section.content?.images?.length > 0) { %>
+              <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <% section.content.images.forEach(img => { %>
+                  <div class="relative group aspect-square">
+                    <img src="<%= img %>" alt="Gallery image" class="w-full h-full object-cover rounded-lg" />
+                    <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                      <button class="bg-red-600 px-3 py-1 rounded-md text-sm">Remove</button>
+                    </div>
+                  </div>
+                <% }) %>
+              </div>
+            <% } else { %>
+              <div class="text-center py-12 text-gray-400">
+                <i class="fas fa-images text-4xl mb-4"></i>
+                <p>No images in this gallery section yet.</p>
+                <p class="text-sm">Click "Add Images" to get started.</p>
+              </div>
+            <% } %>
+          </div>
+        <% }) %>
+      </div>
+
+    <% } else if (isHomePage) { %>
+      <!-- Home Page Layout -->
+      <div class="space-y-8">
+        <% page.sections.forEach(section => { %>
+          <div class="bg-black/60 border border-gray-800 p-6 rounded-lg">
+            <div class="flex justify-between items-start mb-4">
+              <div>
+                <h3 class="font-bold text-xl mb-1"><%= section.title || "Home Section" %></h3>
+                <p class="text-sm text-gray-400">Type: <%= section.type %></p>
+              </div>
+              <div class="flex gap-2">
+                <a href="/dashboard/sections/edit/<%= section.id %>" class="bg-red-600 px-4 py-2 rounded text-sm">Edit Content</a>
+                <button onclick="openImageModal(<%= section.id %>)" class="bg-blue-600 px-4 py-2 rounded text-sm">
+                  <%= section.image ? 'Change Image' : 'Add Image' %>
+                </button>
+              </div>
+            </div>
+
+            <div class="grid md:grid-cols-2 gap-6">
+              <div class="space-y-4">
+                <div class="prose prose-invert">
+                  <%= section.content || 'No content available.' %>
+                </div>
+                <% if (section.buttonText) { %>
+                  <div class="bg-gray-800/50 p-3 rounded-lg">
+                    <p class="text-sm text-gray-300 mb-2">Button Configuration:</p>
+                    <div class="flex gap-2 items-center">
+                      <span class="bg-blue-600 px-3 py-1 rounded text-sm"><%= section.buttonText %></span>
+                      <span class="text-gray-400 text-sm">→ <%= section.buttonLink || 'No link set' %></span>
+                    </div>
+                  </div>
+                <% } %>
+              </div>
+
+              <% if (section.image) { %>
+                <div class="relative group">
+                  <img src="<%= section.image %>" alt="<%= section.title %>" class="w-full rounded-lg shadow-lg" />
+                  <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                    <button onclick="openImageModal(<%= section.id %>)" class="bg-blue-600 px-3 py-1 rounded-md text-sm">Change Image</button>
+                  </div>
+                </div>
+              <% } %>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+
+    <% } else if (isMusicPage) { %>
+      <!-- Music Page Layout -->
+      <div class="space-y-8">
+        <% page.sections.forEach(section => { %>
+          <div class="bg-black/60 border border-gray-800 p-6 rounded-lg">
+            <div class="flex justify-between items-center mb-6">
+              <h3 class="font-bold text-xl"><%= section.title || "Music Section" %></h3>
+              <a href="/dashboard/sections/edit/<%= section.id %>" class="bg-red-600 px-4 py-2 rounded text-sm">Edit Section</a>
+            </div>
+
+            <div class="grid md:grid-cols-2 gap-6">
+              <div>
+                <div class="prose prose-invert">
+                  <%= section.content || 'No content available.' %>
+                </div>
+                <% if (section.quote) { %>
+                  <blockquote class="border-l-4 border-gray-600 pl-4 mt-4 italic text-gray-300">
+                    "<%= section.quote %>"
+                    <% if (section.author) { %>
+                      <footer class="text-sm text-gray-400 mt-2">— <%= section.author %></footer>
+                    <% } %>
+                  </blockquote>
+                <% } %>
+              </div>
+
+              <% if (section.image) { %>
+                <div class="relative group">
+                  <img src="<%= section.image %>" alt="<%= section.title %>" class="w-full rounded-lg shadow-lg" />
+                  <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                    <button onclick="openImageModal(<%= section.id %>)" class="bg-blue-600 px-3 py-1 rounded-md text-sm">Change Image</button>
+                  </div>
+                </div>
+              <% } %>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+
+    <% } else if (isAboutPage) { %>
+      <!-- About Page Layout -->
+      <div class="space-y-8">
+        <% page.sections.forEach(section => { %>
+          <div class="bg-black/60 border border-gray-800 p-6 rounded-lg">
+            <div class="flex justify-between items-start mb-6">
+              <div>
+                <h3 class="font-bold text-xl"><%= section.title || "About Section" %></h3>
+                <p class="text-sm text-gray-400 mt-1">Share your story and vision</p>
+              </div>
+              <div class="flex gap-2">
+                <a href="/dashboard/sections/edit/<%= section.id %>" class="bg-red-600 px-4 py-2 rounded text-sm">Edit Content</a>
+                <button onclick="openImageModal(<%= section.id %>)" class="bg-blue-600 px-4 py-2 rounded text-sm">
+                  <%= section.image ? 'Change Image' : 'Add Image' %>
+                </button>
+              </div>
+            </div>
+
+            <div class="grid md:grid-cols-2 gap-8">
+              <div class="prose prose-invert max-w-none">
+                <%= section.content || 'No content available.' %>
+              </div>
+
+              <% if (section.image) { %>
+                <div class="relative group">
+                  <img src="<%= section.image %>" alt="<%= section.title %>" class="w-full rounded-lg shadow-lg" />
+                  <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                    <button onclick="openImageModal(<%= section.id %>)" class="bg-blue-600 px-3 py-1 rounded-md text-sm">Change Image</button>
+                  </div>
+                </div>
+              <% } %>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+
+    <% } else { %>
+      <!-- Default Layout for Other Pages -->
+      <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+        <% page.sections.forEach(section => { %>
+          <div class="bg-black/60 border border-gray-800 p-6 rounded-lg">
+            <h3 class="font-bold text-xl mb-2">
+              <%= section.title || "Untitled Section" %>
+              <span class="text-gray-400 text-sm">(<%= section.type %>)</span>
+            </h3>
+
+            <% if (section.image) { %>
+              <div class="mb-4">
+                <img src="<%= section.image %>" alt="<%= section.title %>" class="w-full h-48 object-cover rounded-lg" />
+              </div>
+            <% } %>
+
+            <p class="text-gray-400 text-sm mb-4"><%= section.content || 'No content available.' %></p>
+
+            <div class="flex items-center gap-2">
+              <a href="/dashboard/sections/edit/<%= section.id %>" class="bg-red-600 px-4 py-2 rounded text-sm">Edit Section</a>
+              <button onclick="openImageModal(<%= section.id %>)" class="bg-blue-600 px-4 py-2 rounded text-sm">
+                <%= section.image ? 'Change Image' : 'Add Image' %>
+              </button>
+            </div>
+          </div>
+        <% }) %>
+      </div>
+    <% } %>
+  </div>
+
+  <!-- Button to open Add Event Modal -->
+  <div class="flex justify-center mt-8">
+    <button id="openModal" class="bg-green-600 px-4 py-2 rounded text-sm">+ Add New Event</button>
+  </div>
+ 
+
+
+ <!-- Add Event Modal -->
+<div id="eventModal" class="fixed inset-0 bg-black/70 flex items-center justify-center hidden">
+  <div class="bg-gray-900 p-6 rounded-lg w-full max-w-lg relative">
+    <h3 class="text-2xl font-bold mb-4">Add New Event</h3>
+  <form id="eventForm" action="/dashboard/pages/<%= page.id %>/section/event" method="POST" class="space-y-4">
+  <input type="hidden" name="type" value="events" />
+
+  <div>
+    <label class="block text-sm mb-1">Title</label>
+    <input type="text" name="title" class="w-full p-2 rounded bg-black/50 text-white" required/>
+  </div>
+
+  <div>
+    <label class="block text-sm mb-1">Date</label>
+    <input type="date" name="date" class="w-full p-2 rounded bg-black/50 text-white"/>
+  </div>
+
+  <div>
+    <label class="block text-sm mb-1">Time</label>
+    <input type="text" name="time" placeholder="23:00 - 06:00" class="w-full p-2 rounded bg-black/50 text-white"/>
+  </div>
+
+  <div>
+    <label class="block text-sm mb-1">Location</label>
+    <input type="text" name="location" class="w-full p-2 rounded bg-black/50 text-white"/>
+  </div>
+
+  <div>
+    <label class="block text-sm mb-1">Content / Description</label>
+    <textarea name="content" class="w-full p-2 rounded bg-black/50 text-white"></textarea>
+  </div>
+
+  <!-- isNew checkbox -->
+  <div class="flex items-center gap-2">
+    <!-- hidden input to always send default true -->
+    <input type="hidden" name="isNew" value="true" />
+    <!-- checkbox will override hidden value if checked -->
+    <input type="checkbox" id="isNew" class="accent-green-500" onchange="this.previousElementSibling.value = this.checked ? 'false' : 'true'"/>
+    <label for="isNew" class="text-gray-300 text-sm">Mark as not New</label>
+  </div>
+
+  <div class="flex justify-end gap-2">
+    <button type="button" id="closeModal" class="bg-gray-700 px-4 py-2 rounded">Cancel</button>
+    <button type="submit" class="bg-green-600 px-4 py-2 rounded">Add Event</button>
+  </div>
+</form>
+
+
+  </div>
+</div>
+
+
+
+ <form action="/dashboard/pages/<%= page.id %>/section" method="POST">
+    <div class="flex justify-center mt-8">
+    <button type="submit" class="bg-green-600 px-4 py-2 rounded text-sm">+ Add New Hero</button>
+  </div>
+  </form>
+</main>
+
+<script>
+  const openModalBtn = document.getElementById('openModal');
+  const closeModalBtn = document.getElementById('closeModal');
+  const eventModal = document.getElementById('eventModal');
+
+  openModalBtn.addEventListener('click', () => {
+    eventModal.classList.remove('hidden');
+  });
+
+  closeModalBtn.addEventListener('click', () => {
+    eventModal.classList.add('hidden');
+  });
+
+  // Optional: close modal when clicking outside the modal content
+  eventModal.addEventListener('click', (e) => {
+    if (e.target === eventModal) {
+      eventModal.classList.add('hidden');
+    }
+  });
+
+  // Image upload modal functionality
+  function openImageModal(sectionId) {
+    document.getElementById('uploadSectionId').value = sectionId;
+    document.getElementById('imageModal').classList.remove('hidden');
+  }
+
+  function closeImageModal() {
+    document.getElementById('imageModal').classList.add('hidden');
+  }
+
+  // Handle form submission
+  document.getElementById('imageUploadForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const sectionId = document.getElementById('uploadSectionId').value;
+    const formData = new FormData(this);
+    
+    fetch(`/dashboard/sections/${sectionId}/upload`, {
+      method: 'POST',
+      body: formData
+    })
+    .then(response => {
+      if (response.ok) {
+        window.location.reload(); // Reload the page to show the new image
+      } else {
+        throw new Error('Upload failed');
+      }
+    })
+    .catch(error => {
+      console.error('Error:', error);
+      alert('Failed to upload image. Please try again.');
+    });
+  });
+
+  // Preview selected image
+  document.getElementById('imageInput')?.addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        document.getElementById('imagePreview').src = e.target.result;
+        document.getElementById('imagePreview').classList.remove('hidden');
+      }
+      reader.readAsDataURL(file);
+    }
+  });
+</script>
+
+<!-- Image Upload Modal -->
+<div id="imageModal" class="fixed inset-0 bg-black/70 flex items-center justify-center hidden">
+  <div class="bg-gray-900 p-6 rounded-lg w-full max-w-lg">
+    <h3 class="text-2xl font-bold mb-4">Upload Image</h3>
+    
+    <form id="imageUploadForm" class="space-y-4" enctype="multipart/form-data">
+      <input type="hidden" id="uploadSectionId" name="sectionId" />
+      
+      <div>
+        <label class="block text-sm mb-2">Select Image</label>
+        <input 
+          type="file" 
+          id="imageInput"
+          name="image" 
+          accept="image/*"
+          class="w-full p-2 rounded bg-black/50 text-white"
+          required
+        />
+      </div>
+
+      <div class="mt-4">
+        <img id="imagePreview" src="#" alt="Preview" class="hidden max-h-48 rounded-lg mx-auto" />
+      </div>
+
+      <div class="flex justify-end gap-2 mt-4">
+        <button type="button" onclick="closeImageModal()" class="bg-gray-700 px-4 py-2 rounded">Cancel</button>
+        <button type="submit" class="bg-blue-600 px-4 py-2 rounded">Upload Image</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+</body>

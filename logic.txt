@@ -1,0 +1,223 @@
+Overview
+
+This file explains the Prisma schema changes I made, the backend/frontend integration points, data shapes, environment variables, and next steps for a developer to continue work.
+
+1) What I changed in `prisma/schema.prisma`
+
+- Replaced the minimal schema with a CMS-oriented schema that models the frontend content found in the `voidx` app.
+- Key models added:
+  - User (mapped to the existing `users` table for compatibility): username, email, password, role (ADMIN | EDITOR), timestamps, relations to events/pages/bookings/assets.
+  - SiteSetting: global site configuration (title, tagline, logo, social links, contact emails).
+  - NavigationItem: ordered nav items with parent/child relations.
+  - Page: flexible page model with `slug`, `hero` (JSON), `blocks` (JSON array of page blocks), `seo` (JSON), `status` (DRAFT|PUBLISHED), publishDate, createdBy.
+  - Event: models events/rituals (title, slug, description, date, startTime, endTime, city, venue, imageUrl, ticketUrl, capacity, status, featured flag, published, createdBy).
+  - GalleryItem: images used by the gallery (imageUrl, caption, altText, ordering, published). Also linked to `Section` for backward compatibility.
+  - Track: music tracks (title, artist, audioUrl, coverImage, duration, tags).
+  - BookingRequest: contact/booking submissions (name, organization, email, eventDate, message, status, assignedTo, timestamps).
+  - Asset: central reference for uploaded files (url, filename, mimeType, size, uploadedBy, meta, createdAt).
+  - Section: preserved from the previous schema for compatibility (page/sectionName/type/content), connected to GalleryItem.
+- Added enums: Role, EventStatus, RequestStatus, PageStatus.
+- Added indexes on common query fields (slug, date) and timestamps.
+- Generator: prisma client output set to `../generated/prisma` to match the repo generated client.
+
+Why map `User` to `users`?
+- The repo already had a `users` table/model. Mapping preserves existing data and prevents breaking current auth logic. If you want a fresh `Admin` table instead, remove the `@@map("users")` mapping and rename the model.
+
+
+2) Backend ↔ Frontend integration logic
+
+Base URL
+- The backend base URL is the running server where Express (or similar) serves API endpoints; in local dev that is typically `http://localhost:3000` (verify `index.js`/server port).
+
+Public endpoints (read-only) - expected REST conventions
+- GET /api/pages/:slug
+  - Returns the Page object for the requested slug. Example: GET /api/pages/home or GET /api/pages/about
+  - Response shape (JSON): { id, slug, title, hero, blocks, seo, status, publishDate }
+
+- GET /api/events?filter=upcoming&limit=10&page=1
+  - Returns paginated list of events. Query params: filter=upcoming|past, limit, page
+  - Response shape: { items: Event[], meta: { total, page, limit } }
+  - Event object: { id, title, slug, description, date, startTime, endTime, city, venue, imageUrl, ticketUrl, capacity, status, isFeatured }
+
+- GET /api/events/:slug
+  - Single event by slug. Same event shape.
+
+- GET /api/gallery?limit=24
+  - Returns list of GalleryItem objects: { id, title, caption, altText, imageUrl, order }
+
+- GET /api/tracks?limit=10
+  - Returns track list: { id, title, slug, artist, audioUrl, coverImageUrl, duration, tags }
+
+- POST /api/contact
+  - Form submission endpoint for booking/contact (stores BookingRequest).
+  - Request body: { name, organization?, email, eventDate (ISO string), message }
+  - Response: created booking request with id and createdAt.
+
+Admin endpoints (JWT-protected, require Authorization: Bearer <token>)
+- POST /admin/login
+  - Request: { username, password }
+  - Response: { token (JWT), user: { id, username, role } }
+
+- GET /admin/events
+- POST /admin/events
+- PUT /admin/events/:id
+- DELETE /admin/events/:id
+  - CRUD for events; admin adds/publishes/edits events.
+
+- GET /admin/gallery
+- POST /admin/gallery (upload)
+- PUT /admin/gallery/:id
+- DELETE /admin/gallery/:id
+  - Upload flow returns an `Asset` record and/or GalleryItem.
+
+- GET /admin/bookings
+- PUT /admin/bookings/:id (update status/assign)
+  - Manage contact submissions.
+
+- GET /admin/pages
+- POST /admin/pages
+- PUT /admin/pages/:id
+- DELETE /admin/pages/:id
+  - Edit page blocks (JSON), hero, and publishing.
+
+Authentication and roles
+- Admin login returns a JWT signed with `JWT_SECRET` env var.
+- Protected routes use middleware to verify JWT and check the `role` claim (ADMIN or EDITOR). Editors can create/edit but only ADMIN can manage users and settings (your policy can vary).
+- Frontend admin UI must attach `Authorization: Bearer <token>` header to requests.
+
+CORS and origins
+- For local dev, ensure CORS allows your frontend origin (e.g., http://localhost:5173 for Vite). In Express, use cors({ origin: 'http://localhost:5173', credentials: true }).
+
+
+3) Data shapes / examples
+
+Event (example)
+{
+  "id": 1,
+  "title": "VOID RITUAL 023",
+  "slug": "void-ritual-023",
+  "description": "Descend into darkness...",
+  "date": "2025-12-15T00:00:00.000Z",
+  "startTime": "2025-12-15T23:00:00.000Z",
+  "endTime": "2025-12-16T06:00:00.000Z",
+  "city": "Casablanca",
+  "venue": "Warehouse X",
+  "imageUrl": "https://...",
+  "ticketUrl": "https://tickets.example",
+  "status": "UPCOMING",
+  "isFeatured": true
+}
+
+GalleryItem (example)
+{
+  "id": 3,
+  "title": "Ritual crowd",
+  "caption": "The congregation during VOID RITUAL 022",
+  "altText": "Crowd at Void Ritual",
+  "imageUrl": "https://...",
+  "order": 1
+}
+
+Page (example)
+{
+  "id": 2,
+  "slug": "home",
+  "title": "VOIDX",
+  "hero": { "title": "VOIDX", "subtitle": "ENTER THE VOID", "imageUrl": "https://..." },
+  "blocks": [ { "type": "eventsPreview", "data": { "limit": 1 } }, { "type": "gallery", "data": { "limit": 6 } } ],
+  "seo": { "metaTitle": "VoidX - Home", "metaDescription": "..." }
+}
+
+BookingRequest (request)
+{
+  "name": "Promoter Name",
+  "organization": "Promoter Org",
+  "email": "promo@example.com",
+  "eventDate": "2026-01-10",
+  "message": "We want to book VoidX for 2 hours"
+}
+
+
+4) How to wire the frontend (practical steps)
+
+- Base URL: Set an environment variable in the frontend (Vite) such as VITE_API_BASE_URL = http://localhost:3000
+- Public data fetch example (Events list):
+  - fetch(`${VITE_API_BASE_URL}/api/events?filter=upcoming&limit=10`)
+  - parse JSON and map to UI components. The `Events.tsx` page expects objects with properties: title, date, time, city, venue, description, image.
+
+- Contact form (Contact.tsx):
+  - POST form data to `${VITE_API_BASE_URL}/api/contact` with Content-Type: application/json.
+  - On success, show a toast and clear form as the current frontend does.
+
+- Admin flows (dashboard UI):
+  - Login UI posts credentials to `/admin/login` and stores JWT in memory (or secure cookie). For simplicity, store in localStorage during development: localStorage.setItem('jwt', token)
+  - For protected requests use fetch with headers: { Authorization: `Bearer ${token}` }
+  - Example fetch to create event:
+    fetch(`${API_BASE}/admin/events`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify(eventPayload)
+    })
+
+- File / image uploads (admin gallery): two recommended flows:
+  1) Proxy upload: Admin client POSTs file to backend `/admin/upload` as multipart/form-data; backend uploads to chosen storage (S3/Cloudinary) and returns an `Asset` record with `url`. Save GalleryItem referencing that Asset.url.
+  2) Signed upload: Backend returns a signed upload URL; client uploads directly to storage; client informs backend which URL was used; backend stores Asset and returns GalleryItem.
+
+
+5) Environment variables (must be present in `.env`)
+- DATABASE_URL=postgresql://user:pass@host:port/dbname
+- JWT_SECRET=some-long-random-secret
+- STORAGE_PROVIDER=local|s3|cloudinary
+- STORAGE_URL (if local) or S3_BUCKET, S3_REGION, S3_KEY, S3_SECRET, CLOUDINARY_URL, etc.
+- PORT (backend server port)
+
+
+6) Local dev & Prisma commands (quick steps)
+
+- Install deps: `npm install` (run in `backend`)
+- Generate Prisma client (after editing schema):
+  - `npx prisma generate`
+- Create migration and apply locally (dev):
+  - `npx prisma migrate dev --name add_cms_models`
+  - If PowerShell scripts are restricted, run the same via Command Prompt or use Node path: `node node_modules\.bin\prisma migrate dev --name add_cms_models`
+- Seed (optional): create `prisma/seed.js` or `prisma/seed.ts` that uses the generated client to insert sample Event, GalleryItem, a SiteSetting, and an admin user (password hashed). Then run: `node prisma/seed.js` or use `prisma db seed` if configured.
+
+
+7) Recommended server structure and files to implement
+
+- `index.js` / `server.js` — configure express, CORS, JSON body parser, static file serving for uploads (if local).
+- `routes/api.js` — public endpoints for pages, events, gallery, tracks, contact.
+- `routes/admin.js` — protected routes (requires auth middleware). Implement endpoints listed above.
+- `controllers/` — put the handler logic for each resource (events, pages, gallery, bookings, auth).
+- `middlewares/auth.js` — verify JWT, attach currentUser to request, and check roles.
+- `lib/storage.js` — abstract storage provider interface (local/S3/Cloudinary) with upload and signed URL helpers.
+- `prisma/client` — already generated in `generated/prisma`. Import and use `const prisma = new PrismaClient()` in controllers.
+
+
+8) Migration notes and data migration strategy
+
+- Because `Section` and a small migrations history already exist, review the migration SQL generated by Prisma before applying to production.
+- If you need to migrate existing `Section` rows into the new `Page.blocks` JSON structure, write a small script that:
+  - Reads Sections grouped by `page` name.
+  - Constructs a JSON blocks array from Section rows, mapping type/content accordingly.
+  - Inserts or updates Page rows with created blocks and marks Section rows as migrated (or deletes them after verifying).
+
+
+9) Next steps I can implement (pick one)
+- Create a `prisma/seed.js` seed script and a small set of sample records (admin user, event, gallery items).
+- Add example Express route handlers for public endpoints and admin endpoints, plus middleware.
+- Implement a basic `/admin/upload` endpoint (local uploads) and Asset creation.
+
+
+10) Troubleshooting hints
+- If `prisma migrate dev` complains about `DATABASE_URL` missing: ensure `.env` exists in `backend` and `DATABASE_URL` is defined and accessible to the process. When running from VS Code integrated terminal, ensure terminal's cwd is `backend` or set `--schema` flag for Prisma.
+- If PowerShell blocks `npx` scripts: use Command Prompt, or run `node node_modules\\.bin\\prisma ...`.
+
+
+Contact
+- If you want, I can now:
+  - Generate a seed script and run it locally.
+  - Implement starter Express routes (public + admin) and the auth middleware (JWT).
+  - Add simple admin UI wiring examples for the existing `voidx` dashboard pages.
+
+File created: c:\Users\21269\Desktop\salma\logic.txt
